@@ -20,7 +20,11 @@ project4-multimodal-student/
 ├── openclip.npz           # 完整微调权重（图像 + 文本参数 + BPE merges）
 ├── data.csv               # 原始 20,000 条记录
 ├── demo_data/             # 10 条演示案例（图片 + 数据 + 教师参考特征）
-├── requirements.txt       # 依赖：numpy、Pillow
+├── webapp/                # Django 图文检索 Web 应用
+│   ├── manage.py          # Django 管理入口
+│   ├── webapp/            # 项目配置（settings / urls / wsgi）
+│   └── retrieval/         # 检索应用（views / urls / templates）
+├── requirements.txt       # 依赖：numpy、Pillow、django
 └── README.md
 ```
 
@@ -68,6 +72,30 @@ python -B test.py --text "a basketball player" --output results
 
 - 文搜图返回最佳图片路径；图搜文返回最佳 caption 与 headline。
 - 全部运行使用本地文件，无需联网。
+
+### 2.1 启动 Web 检索应用（Django）
+
+在命令行之外，项目还提供了一个网页版图文检索界面，把上面的检索能力封装成可交互的网页应用：
+
+```bash
+# 0. 确认权重文件 openclip.npz 位于仓库根目录（见第 6 节）
+
+# 1. 安装依赖（含 Django）
+python -m pip install -r requirements.txt
+
+# 2. 进入 webapp 目录，启动开发服务器
+cd webapp
+python manage.py runserver 127.0.0.1:8000
+
+# 3. 浏览器打开 http://127.0.0.1:8000
+```
+
+打开后：
+
+- **文搜图**：在输入框输入一段文字，点击「搜索」，返回最匹配的 5 张图片及相似度分数；
+- **图搜文**：上传一张图片，点击「搜索」，返回最匹配的 5 条标题（caption）与说明（headline）。
+
+Web 应用复用同一套模型代码（`clip.py` 等 7 个文件），检索逻辑与命令行入口完全一致，未做改动。
 
 ---
 

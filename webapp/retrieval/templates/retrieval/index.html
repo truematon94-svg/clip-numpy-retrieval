@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图文检索</title>
+    <style>
+        body {
+            font-family: "Microsoft YaHei", "SimHei", sans-serif;
+            margin: 0;
+            background: #f5f6f8;
+            color: #333;
+        }
+        .container {
+            max-width: 960px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+        h1 {
+            text-align: center;
+            font-weight: normal;
+            color: #222;
+        }
+        .panel {
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+        .panel h2 {
+            margin-top: 0;
+            font-size: 18px;
+            font-weight: normal;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 12px;
+        }
+        input[type="text"] {
+            width: 70%;
+            padding: 10px;
+            font-size: 15px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 15px;
+            background: #337ab7;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover { background: #286090; }
+        .result-item {
+            display: flex;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .result-item img {
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 4px;
+            margin-right: 16px;
+            border: 1px solid #ddd;
+        }
+        .result-item .info {
+            flex: 1;
+        }
+        .result-item .info .caption {
+            font-size: 15px;
+            margin-bottom: 4px;
+        }
+        .result-item .info .headline {
+            font-size: 13px;
+            color: #888;
+        }
+        .result-item .score {
+            font-size: 14px;
+            color: #337ab7;
+        }
+        .hint {
+            color: #999;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>图文检索</h1>
+
+    <div class="panel">
+        <h2>文搜图</h2>
+        <input type="text" id="text-query" placeholder="输入描述，如 a person riding a bicycle">
+        <button onclick="searchText()">搜索</button>
+        <div id="text-results"></div>
+        <div class="hint">输入一段文字，返回最匹配的图片。</div>
+    </div>
+
+    <div class="panel">
+        <h2>图搜文</h2>
+        <input type="file" id="image-file" accept="image/*">
+        <button onclick="searchImage()">搜索</button>
+        <div id="image-results"></div>
+        <div class="hint">上传一张图片，返回最匹配的标题与说明。</div>
+    </div>
+</div>
+
+<script>
+function renderResults(containerId, results) {
+    var box = document.getElementById(containerId);
+    box.innerHTML = '';
+    if (!results || results.length === 0) {
+        box.innerHTML = '<p style="color:#999;">没有结果</p>';
+        return;
+    }
+    results.forEach(function (r) {
+        var div = document.createElement('div');
+        div.className = 'result-item';
+        var imgPath = r.image.replace(/\\/g, '/');
+        // 图片路径形如 .../demo_data/xxx.jpg，取文件名拼到 /static/images/
+        var fname = imgPath.split('/').pop();
+        div.innerHTML =
+            '<img src="/static/images/' + fname + '" alt="">' +
+            '<div class="info">' +
+            '  <div class="caption">' + r.caption + '</div>' +
+            '  <div class="headline">' + (r.headline || '') + '</div>' +
+            '</div>' +
+            '<div class="score">' + r.score + '</div>';
+        box.appendChild(div);
+    });
+}
+
+function searchText() {
+    var q = document.getElementById('text-query').value;
+    if (!q) { alert('请输入文字'); return; }
+    var form = new FormData();
+    form.append('query', q);
+    fetch('/search-text/', { method: 'POST', body: form })
+        .then(function (res) { return res.json(); })
+        .then(function (data) { renderResults('text-results', data.results); });
+}
+
+function searchImage() {
+    var fileInput = document.getElementById('image-file');
+    if (!fileInput.files.length) { alert('请先选择图片'); return; }
+    var form = new FormData();
+    form.append('image', fileInput.files[0]);
+    fetch('/search-image/', { method: 'POST', body: form })
+        .then(function (res) { return res.json(); })
+        .then(function (data) { renderResults('image-results', data.results); });
+}
+</script>
+</body>
+</html>
