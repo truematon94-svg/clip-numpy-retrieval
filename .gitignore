@@ -1,0 +1,16 @@
+# 模型权重（585MB，超出 GitHub 单文件 100MB 限制，从课程获取后放到本目录即可运行）
+openclip.npz
+
+# 编译/运行产物
+__pycache__/
+*.pyc
+out/
+results/
+*.log
+*.aux
+*.synctex.gz
+
+# 过程文件
+WORKFLOW.md
+report.tex
+figs/

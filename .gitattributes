@@ -1,0 +1,9 @@
+# 统一换行符为 LF，避免 Windows/Unix 交叉提交
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.txt text eol=lf
+*.csv text eol=lf
+*.npz binary
+*.jpg binary

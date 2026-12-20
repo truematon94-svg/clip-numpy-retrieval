@@ -1,0 +1,122 @@
+# P4：NumPy 图文编码与检索（CLIP ViT-B-32 复现）
+
+用纯 NumPy（不使用深度学习框架、不使用 GPU）复现真实 OpenCLIP ViT-B-32 的图像编码、文本编码、图文相似度与对称对比损失，完成一个可端到端运行的图文双向检索系统。模型输出与官方微调权重（教师 FP32 参考）在数值上严格一致。
+
+> 本项目为课程项目四（Final Project）。全部 45 处练习空位（TODO-01 至 TODO-09）均已填写完成，通过完整检查（10/10 检索案例命中）。
+
+---
+
+## 1. 项目结构
+
+```
+project4-multimodal-student/
+├── image_encoder.py       # 图像编码器（ViT-B-32：patchify、多头注意力、Transformer、CLS 读出）
+├── text_encoder.py        # 文本编码器（因果注意力、EOT 池化）
+├── clip.py                # 余弦相似度 + 对称对比损失（InfoNCE）
+├── preprocess_image.py    # 图像预处理（224×224 归一化）
+├── preprocess_text.py     # 文本预处理（BPE 分词，77 token）
+├── helpers.py             # P1 数值辅助代码
+├── test.py                # 检查 / 检索 / 交互入口
+├── openclip.npz           # 完整微调权重（图像 + 文本参数 + BPE merges）
+├── data.csv               # 原始 20,000 条记录
+├── demo_data/             # 10 条演示案例（图片 + 数据 + 教师参考特征）
+├── requirements.txt       # 依赖：numpy、Pillow
+└── README.md
+```
+
+**待填写的 45 处空位分布：**
+
+| 练习 | 文件 · 方法 | 空位 | 内容 |
+| --- | --- | ---: | --- |
+| TODO-01 | `image_encoder.py` · `ImageEncoder.patchify` | 3 | Patch 分块与轴顺序 |
+| TODO-02 | `image_encoder.py` · `MultiHeadAttention.split_heads` | 2 | 多头拆分 |
+| TODO-03 | `image_encoder.py` · `MultiHeadAttention.__call__` | 11 | Q/K/V、注意力分数与输出 |
+| TODO-04 | `image_encoder.py` · `TransformerBlock.__call__` | 8 | Norm、MLP 与两次残差 |
+| TODO-05 | `image_encoder.py` · `ImageEncoder.embed` | 3 | Patch 投影、CLS 与位置 |
+| TODO-06 | `image_encoder.py` · `ImageEncoder.__call__` | 7 | 图像编码与单位化 |
+| TODO-07 | `text_encoder.py` · `TextEncoder.__call__` | 4 | 因果文本编码与 EOT 池化 |
+| TODO-08 | `clip.py` · `CLIP.similarity` | 1 | 图文相似度 |
+| TODO-09 | `clip.py` · `CLIP.contrastive_loss` | 6 | 对称 CLIP 目标函数 |
+
+每一处空位均保留了原始英文 `# Step N` 题示，并在实现前补充了中文原理注释。
+
+---
+
+## 2. 环境与运行
+
+使用 Python 3.9 或更新版本，仅需 NumPy 和 Pillow，无需 GPU。
+
+```bash
+# 1. 安装依赖
+python -m pip install -r requirements.txt
+
+# 2. 完整检查（须 10/10 PASS）
+python -B test.py --check
+
+# 3. 文搜图
+python -B test.py --text "a person riding a bicycle"
+
+# 4. 图搜文
+python -B test.py --image "demo_data/images/n24_017ea726-ccc3-5ace-840d-11dac408bbea.jpg"
+
+# 5. 交互式检索（输入 q 退出）
+python -B test.py --interactive
+
+# 6. 导出结果到 results/ 目录
+python -B test.py --text "a basketball player" --output results
+```
+
+- 文搜图返回最佳图片路径；图搜文返回最佳 caption 与 headline。
+- 全部运行使用本地文件，无需联网。
+
+---
+
+## 3. 检查结果
+
+运行 `python -B test.py --check` 输出：
+
+```
+PASS: image/text embeddings agree with teacher FP32 reference
+PASS: symmetric CLIP loss = 1.292e-05
+T2I-01 PASS ... T2I-05 PASS
+I2T-01 PASS ... I2T-05 PASS
+Passed 10/10 curated examples
+```
+
+- 图像 / 文本特征与教师 FP32 参考一致（容差 rtol=5e-4, atol=5e-5）
+- 对称 CLIP 损失为有限非负值（1.292e-05）
+- 10 个精选案例（5 个文搜图 + 5 个图搜文）全部命中
+
+---
+
+## 4. 模型规格
+
+- 图像输入 `[B,3,224,224]`，文本输入 `[B,77]`；图像与文本各输出归一化的 `[B,512]` 向量
+- 图像塔：12 层 Transformer，宽度 768，12 头（每头 64 维）
+- 文本塔：12 层 Transformer，宽度 512，8 头（每头 64 维），因果注意力 + EOT 池化
+- 相似度：归一化点积（余弦相似度）；损失：对称 InfoNCE（图→文 + 文→图）
+
+---
+
+## 5. 个人贡献
+
+45 处空位全部独立填写，主要技术处理包括：
+
+1. **轴变换**：`patchify` 先用 `reshape` 拆出网格轴与像素轴，再 `transpose` 把网格轴前置，最后 flatten；
+2. **权重排列约定**：OpenCLIP 线性层权重为 `[out,in]`，做矩阵乘需 `x @ weight.T`；而 `visual.proj`、`text_projection` 已是 `[in,out]`，不做转置；
+3. **数值稳定性**：softmax 前减行最大值防溢出；向量长度低于 1e-12 时 clamp 再除，避免除零；
+4. **因果掩码**：文本塔 softmax 前把注意力矩阵上三角置 -1e9，屏蔽未来 token。
+
+---
+
+## 6. 关于权重文件
+
+`openclip.npz`（约 585 MB）为完整微调权重，超出 GitHub 单文件 100 MB 限制。提交到 GitHub 时请使用 **Git LFS** 跟踪该文件：
+
+```bash
+git lfs install
+git lfs track "*.npz"
+git add .gitattributes
+```
+
+或在仓库设置中启用大文件存储后直接 `git add`。若不想上传权重，可将其加入 `.gitignore`，运行时会按脚本位置查找该文件。
