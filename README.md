@@ -17,11 +17,13 @@ project4-multimodal-student/
 ├── preprocess_text.py     # 文本预处理（BPE 分词，77 token）
 ├── helpers.py             # P1 数值辅助代码
 ├── test.py                # 检查 / 检索 / 交互入口
+├── precompute.py          # 预计算图库特征（生成 webapp/features.npz）
 ├── openclip.npz           # 完整微调权重（图像 + 文本参数 + BPE merges）
 ├── data.csv               # 原始 20,000 条记录
 ├── demo_data/             # 10 条演示案例（图片 + 数据 + 教师参考特征）
 ├── webapp/                # Django 图文检索 Web 应用
 │   ├── manage.py          # Django 管理入口
+│   ├── features.npz       # 预计算的图库图像/文本特征（Web 启动加速）
 │   ├── webapp/            # 项目配置（settings / urls / wsgi）
 │   └── retrieval/         # 检索应用（views / urls / templates）
 ├── requirements.txt       # 依赖：numpy、Pillow、django
@@ -97,6 +99,16 @@ python manage.py runserver 127.0.0.1:8000
 
 Web 应用复用同一套模型代码（`clip.py` 等 7 个文件），检索逻辑与命令行入口完全一致，未做改动。
 
+#### 关于启动速度（预计算特征）
+
+Web 应用在**首次搜索**时不再现场遍历 10 张图跑 Transformer。图库的图像特征与 caption 文本特征已由 `precompute.py` 提前算好、存成 `webapp/features.npz`（约 74 KB），服务启动时一次性读入内存，检索只做向量点积。
+
+- 若你**替换了 `demo_data` 里的图片或 caption**，需要重新生成特征文件：
+  ```bash
+  python precompute.py
+  ```
+- 若 `webapp/features.npz` 缺失，`views.py` 会自动回退到现场计算（首次搜索会稍慢，但结果一致）。
+
 ---
 
 ## 3. 检查结果
@@ -139,12 +151,18 @@ Passed 10/10 curated examples
 
 ## 6. 关于权重文件
 
-`openclip.npz`（约 585 MB）为完整微调权重，超出 GitHub 单文件 100 MB 限制。提交到 GitHub 时请使用 **Git LFS** 跟踪该文件：
+`openclip.npz`（约 585 MB）为完整微调权重（图像塔 + 文本塔 + BPE merges），是模型运行所必需的。由于超出 GitHub 单文件 100 MB 限制，**本仓库不直接托管该文件**。
 
-```bash
-git lfs install
-git lfs track "*.npz"
-git add .gitattributes
-```
+拿到本仓库后，按以下任一方式取得权重，放到仓库根目录（与 `clip.py` 同级）即可运行：
 
-或在仓库设置中启用大文件存储后直接 `git add`。若不想上传权重，可将其加入 `.gitignore`，运行时会按脚本位置查找该文件。
+1. **从课程/助教处获取**：`openclip.npz` 由课程统一分发，直接拷贝到本目录；
+2. **使用 Git LFS 自行管理**（若你有该文件）：
+   ```bash
+   git lfs install
+   git lfs track "*.npz"
+   git add .gitattributes openclip.npz
+   git commit -m "add model weights via LFS"
+   git push
+   ```
+
+权重文件已加入 `.gitignore`，不会被普通 `git add .` 提交。放置后运行 `python -B test.py --check` 即可验证（应得到 10/10 PASS）。
